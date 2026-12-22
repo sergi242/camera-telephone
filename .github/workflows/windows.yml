@@ -44,6 +44,11 @@ jobs:
           $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
           if (-not $ffmpeg) { $ffmpeg = "$env:ChocolateyInstall\bin\ffmpeg.exe" }
           & $ffmpeg -hide_banner -loglevel warning -y -f dshow -i 'video=Camera Telephone' -frames:v 1 test\webcam.png
+          # La mire bouge à chaque image : le nombre d'images différentes mesure la fluidité.
+          & $ffmpeg -hide_banner -loglevel warning -y -rtbufsize 500M -f dshow -i 'video=Camera Telephone' -t 5 -fps_mode passthrough -f framemd5 test\fluidite.txt
+          $sums = @(Get-Content test\fluidite.txt | Where-Object { $_ -notmatch '^#' } | ForEach-Object { ($_ -split ',')[-1].Trim() })
+          $changes = 0; for ($i = 1; $i -lt $sums.Count; $i++) { if ($sums[$i] -ne $sums[$i - 1]) { $changes++ } }
+          "::notice title=fluidite::$($sums.Count / 5) images/s dont $($changes / 5) nouvelles/s"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -52,6 +57,7 @@ jobs:
           Get-Content test\telephone.log, "$env:LOCALAPPDATA\CameraTelephone\journal.txt" -ErrorAction SilentlyContinue
           if ($app.HasExited) { throw "L'application s'est fermée" }
           Stop-Process -Id $app.Id, $phone.Id
+          if ($changes / 5 -lt 20) { throw 'Webcam pas assez fluide' }
           python outils\verifier_mire.py test\webcam.png
           if ($LASTEXITCODE) { throw 'Image de la webcam incorrecte' }
       - name: Désinstaller

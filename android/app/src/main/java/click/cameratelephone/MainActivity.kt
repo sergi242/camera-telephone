@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
+import android.util.Range
 import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
@@ -36,6 +38,7 @@ import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
@@ -46,7 +49,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var orientation: OrientationEventListener
     private lateinit var encoding: ExecutorService
     private val network = Executors.newSingleThreadExecutor()
-    private val encoder = JpegEncoder()
+    private lateinit var encoder: JpegEncoder
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
@@ -76,7 +79,10 @@ class MainActivity : ComponentActivity() {
         preview = findViewById(R.id.preview)
         torchButton = findViewById(R.id.torch)
         preview.scaleType = PreviewView.ScaleType.FIT_CENTER
-        encoding = Executors.newSingleThreadExecutor()
+        encoding = Executors.newSingleThreadExecutor { task ->
+            Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY); task.run() }, "camera")
+        }
+        encoder = JpegEncoder { turns, jpeg -> server.sendFrame(turns, jpeg) }
 
         val id = prefs.getString("id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("id", it).apply()
@@ -144,6 +150,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         provider?.unbindAll()
         encoding.shutdown()
+        encoding.awaitTermination(500, TimeUnit.MILLISECONDS)
+        encoder.close()
         network.shutdown()
         super.onDestroy()
     }
@@ -187,7 +195,9 @@ class MainActivity : ComponentActivity() {
             .setResolutionStrategy(ResolutionStrategy(Size(height * 16 / 9, height),
                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
             .build()
-        val view = Preview.Builder().setResolutionSelector(resolution).build()
+        val view = Preview.Builder().setResolutionSelector(resolution)
+            .setTargetFrameRate(Range(30, 30)) // sinon la caméra ralentit dès que la lumière baisse
+            .build()
         view.surfaceProvider = preview.surfaceProvider
         val frames = ImageAnalysis.Builder()
             .setResolutionSelector(resolution)
@@ -222,7 +232,7 @@ class MainActivity : ComponentActivity() {
     private fun analyze(image: ImageProxy) {
         image.use {
             if (!server.connected) return
-            server.sendFrame(it.imageInfo.rotationDegrees / 90, encoder.encode(it, if (height == 1080) 75 else 82))
+            encoder.offer(it, if (height == 1080) 75 else 82)
         }
     }
 

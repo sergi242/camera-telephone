@@ -14,7 +14,7 @@ public partial class MainWindow : Window
 {
     private const string CameraName = "Camera Telephone";
     private readonly Settings _settings = Settings.Load();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
     private readonly string? _givenCode;
     private readonly bool _ready;
     private VirtualCamera _camera;
@@ -24,7 +24,10 @@ public partial class MainWindow : Window
     private string _message = "Choisissez un téléphone.";
     private bool _problem;
     private string _phoneName = "";
-    private int _ticks, _fps;
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private WriteableBitmap? _picture;
+    private byte[]? _drawn;
+    private int _fps;
 
     public MainWindow(string? address, string? code)
     {
@@ -230,11 +233,18 @@ public partial class MainWindow : Window
 
     private void Refresh()
     {
-        if (++_ticks % 10 == 0) _fps = _camera.TakeCount();
-        if (_ticks % 2 == 0)
+        var pixels = _camera.Current;
+        if (!ReferenceEquals(pixels, _drawn) && WindowState != WindowState.Minimized)
         {
-            Preview.Source = BitmapSource.Create(_camera.Width, _camera.Height, 96, 96,
-                PixelFormats.Bgr24, null, _camera.Current, _camera.Width * 3);
+            _drawn = pixels;
+            if (_picture?.PixelHeight != _camera.Height)
+                Preview.Source = _picture = new WriteableBitmap(_camera.Width, _camera.Height, 96, 96, PixelFormats.Bgr24, null);
+            _picture.WritePixels(new Int32Rect(0, 0, _camera.Width, _camera.Height), pixels, _camera.Width * 3, 0);
+        }
+        if (_clock.ElapsedMilliseconds >= 1000)
+        {
+            _fps = (int)Math.Round(_camera.TakeCount() * 1000.0 / _clock.ElapsedMilliseconds);
+            _clock.Restart();
         }
         FlipButton.IsEnabled = _link is not null;
         TorchButton.IsEnabled = _state?.HasTorch == true;

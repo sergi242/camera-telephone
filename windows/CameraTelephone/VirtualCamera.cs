@@ -26,7 +26,7 @@ public sealed class VirtualCamera : IDisposable
     private volatile Tuple<byte[], int>? _incoming;
     private volatile byte[] _current;
     private long _lastFrame;
-    private int _received;
+    private int _shown;
 
     public bool Fill { get; set; }
     public bool Mirror { get; set; }
@@ -49,13 +49,12 @@ public sealed class VirtualCamera : IDisposable
 
     public void Push(byte[] jpeg, int quarterTurns)
     {
-        Interlocked.Increment(ref _received);
         _incoming = Tuple.Create(jpeg, quarterTurns); // une image non traitée est remplacée
         _arrived.Set();
     }
 
-    /// <summary>Images reçues depuis le dernier appel.</summary>
-    public int TakeCount() => Interlocked.Exchange(ref _received, 0);
+    /// <summary>Images prêtes pour la webcam depuis le dernier appel.</summary>
+    public int TakeCount() => Interlocked.Exchange(ref _shown, 0);
 
     public void Clear() => _lastFrame = 0;
 
@@ -70,6 +69,7 @@ public sealed class VirtualCamera : IDisposable
             {
                 _current = Fit(next.Item1, next.Item2);
                 _lastFrame = Environment.TickCount64;
+                Interlocked.Increment(ref _shown);
             }
             catch (Exception e) when (e is ArgumentException or ExternalException or OutOfMemoryException)
             {

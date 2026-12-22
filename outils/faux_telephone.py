@@ -49,10 +49,11 @@ def serve(sock):
         if not ok: return
         send(sock, lock, 6, {"facing": "back", "height": 720, "torch": False, "hasTorch": True})
         def video():
-            i = 0
+            i, start = 0, time.perf_counter()
             try:
                 while True:
-                    send(sock, lock, 4, frames[i % len(frames)]); i += 1; time.sleep(1 / 30)
+                    send(sock, lock, 4, frames[i % len(frames)]); i += 1
+                    time.sleep(max(0, start + i / 30 - time.perf_counter()))
             except OSError: pass
         threading.Thread(target=video, daemon=True).start()
         while True:
