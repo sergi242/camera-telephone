@@ -1,0 +1,4 @@
+version: 1
+bundleID: click.cameratelephone
+infoPath: Info-xtool.plist
+iconPath: icone.png

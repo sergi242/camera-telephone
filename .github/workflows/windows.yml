@@ -1,0 +1,63 @@
+name: windows
+on:
+  push:
+    paths: ['windows/**', 'outils/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installeur:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Webcam virtuelle (32 et 64 bits)
+        run: windows\softcam\compiler.ps1
+      - name: Application
+        run: dotnet publish windows/CameraTelephone -c Release -r win-x64 --self-contained -p:Version=1.0.${{ github.run_number }} -p:DebugType=none -o windows/build/app
+      - name: Installateur
+        run: |
+          choco install innosetup ffmpeg --no-progress -y | Select-Object -Last 3
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DVersion=1.0.${{ github.run_number }} windows\installeur\CameraTelephone.iss
+          exit $LASTEXITCODE
+      # Avant les tests : un échec de test ne doit pas priver de l'installateur à examiner.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CameraTelephone-Windows
+          path: windows/build/CameraTelephone-Setup.exe
+          if-no-files-found: error
+      - name: Installer, puis lire la webcam comme une autre appli
+        run: |
+          pip install --quiet pillow
+          New-Item -ItemType Directory -Force test | Out-Null
+          Start-Process windows\build\CameraTelephone-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=test\installation.log' -Wait
+          $exe = "$env:ProgramFiles\Camera Telephone\CameraTelephone.exe"
+          $phone = Start-Process python -ArgumentList 'outils\faux_telephone.py' -PassThru -NoNewWindow -RedirectStandardOutput test\telephone.log -RedirectStandardError test\telephone-erreurs.log
+          Start-Sleep 3
+          $app = Start-Process $exe -ArgumentList '--connect','127.0.0.1','--code','123456' -PassThru
+          Start-Sleep 10
+          $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+          if (-not $ffmpeg) { $ffmpeg = "$env:ChocolateyInstall\bin\ffmpeg.exe" }
+          & $ffmpeg -hide_banner -loglevel warning -y -f dshow -i 'video=Camera Telephone' -frames:v 1 test\webcam.png
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$pwd\test\ecran.png")
+          Get-Content test\telephone.log, "$env:LOCALAPPDATA\CameraTelephone\journal.txt" -ErrorAction SilentlyContinue
+          if ($app.HasExited) { throw "L'application s'est fermée" }
+          Stop-Process -Id $app.Id, $phone.Id
+          python outils\verifier_mire.py test\webcam.png
+          if ($LASTEXITCODE) { throw 'Image de la webcam incorrecte' }
+      - name: Désinstaller
+        run: |
+          Start-Process "$env:ProgramFiles\Camera Telephone\unins000.exe" -ArgumentList '/VERYSILENT','/NORESTART' -Wait
+          if (Test-Path 'Registry::HKEY_CLASSES_ROOT\CLSID\{7B1D3C52-94E6-4F0B-A2C8-5D9E61F3A074}') { throw 'Webcam encore enregistrée' }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: test-windows, path: test, if-no-files-found: ignore }

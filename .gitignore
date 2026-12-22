@@ -1,0 +1,11 @@
+bin/
+obj/
+build/
+.build/
+.gradle/
+.vs/
+local.properties
+*.xcodeproj
+/ios/xtool/
+/dl/
+__pycache__/

@@ -1,0 +1,47 @@
+<Window x:Class="CameraTelephone.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Caméra Téléphone" Width="980" Height="560" MinWidth="820" MinHeight="500"
+        Background="#F9FAFB" FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="CenterScreen">
+  <Grid Margin="20">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="300" />
+      <ColumnDefinition Width="20" />
+      <ColumnDefinition />
+    </Grid.ColumnDefinitions>
+
+    <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Text="Téléphones" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock DockPanel.Dock="Top" Text="Ouvrez l'app Caméra Téléphone sur le téléphone, puis cherchez-le."
+                 TextWrapping="Wrap" Foreground="#4B5563" Margin="0,4,0,10" />
+      <Button x:Name="SearchButton" DockPanel.Dock="Top" Content="Rechercher" Click="Search_Click" />
+      <StackPanel DockPanel.Dock="Bottom">
+        <Button x:Name="AdbButton" Content="Activer l'USB pour Android" Click="Adb_Click" Margin="0,0,0,12" Visibility="Collapsed" />
+        <TextBlock x:Name="AddressLabel" Text="Ou l'adresse affichée sur le téléphone" Foreground="#4B5563" Margin="0,0,0,4" />
+        <TextBox x:Name="AddressBox" Padding="8,6" AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}" />
+        <Button x:Name="ConnectButton" Content="Connecter" Style="{StaticResource Primary}" Click="Connect_Click" Margin="0,10,0,0" IsDefault="True" />
+      </StackPanel>
+      <ListBox x:Name="PhoneList" Margin="0,10,0,12" BorderBrush="#D1D5DB" AutomationProperties.Name="Téléphones trouvés"
+               MouseDoubleClick="Phone_DoubleClick" />
+    </DockPanel>
+
+    <DockPanel Grid.Column="2">
+      <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" MinHeight="40" Margin="0,12,0,0"
+                 AutomationProperties.LiveSetting="Polite" />
+      <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+        <Button x:Name="FlipButton" Content="Avant / arrière" Click="Flip_Click" Margin="0,0,8,0" IsEnabled="False" />
+        <Button x:Name="TorchButton" Content="Lampe" Click="Torch_Click" Margin="0,0,16,0" IsEnabled="False" />
+        <ComboBox x:Name="QualityBox" Width="90" Margin="0,0,16,0" VerticalContentAlignment="Center"
+                  AutomationProperties.Name="Qualité" SelectionChanged="Quality_Changed">
+          <ComboBoxItem Content="720p" Tag="720" />
+          <ComboBoxItem Content="1080p" Tag="1080" />
+        </ComboBox>
+        <CheckBox x:Name="FillBox" Content="Remplir le cadre" VerticalAlignment="Center" Margin="0,0,16,0" Click="Option_Click" />
+        <CheckBox x:Name="MirrorBox" Content="Miroir" VerticalAlignment="Center" Click="Option_Click" />
+      </WrapPanel>
+      <Border Background="#161A21" CornerRadius="8">
+        <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Aperçu de la webcam" />
+      </Border>
+    </DockPanel>
+  </Grid>
+</Window>

@@ -1,0 +1,31 @@
+name: ios
+# Les minutes macOS comptent dix fois plus dans le quota : seulement si ios/ change.
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler sans signature
+        working-directory: ios
+        run: |
+          set -o pipefail
+          brew install --quiet xcodegen
+          xcodegen generate
+          xcodebuild -project CameraTelephone.xcodeproj -scheme CameraTelephone -sdk iphoneos \
+            -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build/derive \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | grep -E 'error|warning:|BUILD'
+          mkdir -p build/Payload
+          cp -R build/derive/Build/Products/Release-iphoneos/CameraTelephone.app build/Payload/
+          cd build && zip -qry ../CameraTelephone-non-signe.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CameraTelephone-iOS-non-signe
+          path: ios/CameraTelephone-non-signe.ipa
+          if-no-files-found: error

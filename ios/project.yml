@@ -1,0 +1,29 @@
+name: CameraTelephone
+options:
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  CameraTelephone:
+    type: application
+    platform: iOS
+    sources: [Sources/CameraTelephone, Assets.xcassets]
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Caméra Tél
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: L'image de la caméra sert de webcam à votre ordinateur.
+        NSLocalNetworkUsageDescription: Votre ordinateur se connecte à l'iPhone par le Wi-Fi.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: click.cameratelephone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
