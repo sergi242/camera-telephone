@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -20,6 +19,8 @@ public sealed class VirtualCamera : IDisposable
     private static readonly TimeSpan Stale = TimeSpan.FromSeconds(3);
     private readonly int _width, _height;
     private readonly byte[] _idle;
+    private readonly byte[][] _buffers;
+    private int _next;
     private readonly CancellationTokenSource _stop = new();
     private readonly AutoResetEvent _arrived = new(false);
     private readonly Thread _composer, _sender;
@@ -41,6 +42,7 @@ public sealed class VirtualCamera : IDisposable
         _height = height;
         _width = height * 16 / 9;
         _idle = _current = DrawIdle();
+        _buffers = Enumerable.Range(0, 4).Select(_ => new byte[_width * _height * 3]).ToArray();
         _composer = new Thread(Compose) { IsBackground = true, Name = "composition" };
         _sender = new Thread(Send) { IsBackground = true, Name = "webcam" };
         _composer.Start();
@@ -80,30 +82,15 @@ public sealed class VirtualCamera : IDisposable
 
     private byte[] Fit(byte[] jpeg, int quarterTurns)
     {
+        // Tampons réemployés : 6 Mo neufs par image feraient travailler le ramasse-miettes sans arrêt.
+        // Quatre suffisent, un tampon n'est réécrit que 100 ms après avoir servi.
+        _next = (_next + 1) % _buffers.Length;
+        var target = _buffers[_next];
         using var source = new Bitmap(new MemoryStream(jpeg));
-        var turn = (quarterTurns, Mirror) switch
-        {
-            (0, false) => RotateFlipType.RotateNoneFlipNone,
-            (1, false) => RotateFlipType.Rotate90FlipNone,
-            (2, false) => RotateFlipType.Rotate180FlipNone,
-            (_, false) => RotateFlipType.Rotate270FlipNone,
-            (0, true) => RotateFlipType.RotateNoneFlipX,
-            (1, true) => RotateFlipType.Rotate90FlipX,
-            (2, true) => RotateFlipType.Rotate180FlipX,
-            (_, true) => RotateFlipType.Rotate270FlipX,
-        };
-        if (turn != RotateFlipType.RotateNoneFlipNone) source.RotateFlip(turn);
-
-        double sx = (double)_width / source.Width, sy = (double)_height / source.Height;
-        var scale = Fill ? Math.Max(sx, sy) : Math.Min(sx, sy);
-        int w = (int)Math.Round(source.Width * scale), h = (int)Math.Round(source.Height * scale);
-        return Render(g =>
-        {
-            g.InterpolationMode = InterpolationMode.Bilinear;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.CompositingMode = CompositingMode.SourceCopy;
-            g.DrawImage(source, new Rectangle((_width - w) / 2, (_height - h) / 2, w, h));
-        });
+        var data = source.LockBits(new Rectangle(0, 0, source.Width, source.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try { FrameFitter.Fit(data.Scan0, source.Width, source.Height, data.Stride, target, _width, _height, quarterTurns, Mirror, Fill); }
+        finally { source.UnlockBits(data); }
+        return target;
     }
 
     private byte[] DrawIdle() => Render(g =>

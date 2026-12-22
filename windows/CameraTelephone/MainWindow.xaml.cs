@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private WriteableBitmap? _picture;
     private byte[]? _drawn;
-    private int _fps;
+    private int _fps, _drawings, _liveSeconds;
 
     public MainWindow(string? address, string? code)
     {
@@ -237,6 +237,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(pixels, _drawn) && WindowState != WindowState.Minimized)
         {
             _drawn = pixels;
+            _drawings++;
             if (_picture?.PixelHeight != _camera.Height)
                 Preview.Source = _picture = new WriteableBitmap(_camera.Width, _camera.Height, 96, 96, PixelFormats.Bgr24, null);
             _picture.WritePixels(new Int32Rect(0, 0, _camera.Width, _camera.Height), pixels, _camera.Width * 3, 0);
@@ -245,6 +246,9 @@ public partial class MainWindow : Window
         {
             _fps = (int)Math.Round(_camera.TakeCount() * 1000.0 / _clock.ElapsedMilliseconds);
             _clock.Restart();
+            _liveSeconds = _link is not null && _camera.Live ? _liveSeconds + 1 : 0;
+            if (_liveSeconds == 5) Log.Write($"Fluidité : webcam {_fps}/s, aperçu {_drawings}/s, {_camera.Height}p");
+            _drawings = 0;
         }
         FlipButton.IsEnabled = _link is not null;
         TorchButton.IsEnabled = _state?.HasTorch == true;
